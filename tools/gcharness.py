@@ -136,10 +136,11 @@ def parse_extra_ref(text):
 def command_prepare(args):
     config = load_toml(ROOT / "refs.toml")
     baseline = config["baseline"]
-    entries = list(config["ref"]) + [parse_extra_ref(text) for text in args.ref or []]
+    entries = list(config["ref"])
     if args.only:
         wanted = set(args.only.split(","))
         entries = [entry for entry in entries if entry["name"] in wanted or entry["name"] == baseline]
+    entries += [parse_extra_ref(text) for text in args.ref or []]
     ensure_mirror(config["upstream"])
     pr_numbers = set()
     for entry in entries:

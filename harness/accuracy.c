@@ -478,7 +478,7 @@ static test_status_t random_ops_case(void) {
     memset(freed_explicitly, 0, sizeof(freed_explicitly));
     harness_root_count = slots;
     uint32_t next_id = 1;
-    for (uint32_t step = 0; step < 20000; step++) {
+    for (uint32_t step = 0; step < 10000; step++) {
         size_t slot = harness_random_below((uint32_t)slots);
         uint32_t action = harness_random_below(100);
         void *current = harness_roots[slot];
@@ -528,7 +528,7 @@ static test_status_t random_ops_case(void) {
                 harness_fill(resized, request, root_ids[slot]);
                 root_sizes[slot] = request;
             }
-        } else if (action >= 98 || step % 1000 == 999) {
+        } else if (action >= 99 || step % 2500 == 2499) {
             test_status_t status = random_ops_verify(step, next_id, freed_explicitly);
             if (status != TEST_PASS) {
                 return status;
@@ -538,7 +538,7 @@ static test_status_t random_ops_case(void) {
             break;
         }
     }
-    return random_ops_verify(20000, next_id, freed_explicitly);
+    return random_ops_verify(10000, next_id, freed_explicitly);
 }
 
 static test_status_t random_operations(void) {

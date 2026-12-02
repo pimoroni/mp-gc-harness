@@ -329,6 +329,16 @@ def run_perf(arch_name, binary, mode, samples):
     return results
 
 
+def content_key(ref):
+    source = WORK / ref["src"] / "py"
+    digest = hashlib.sha1()
+    for path in sorted([*source.glob("*.h"), source / "gc.c"]):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    digest.update(json.dumps(ref["defines"], sort_keys=True).encode())
+    return digest.hexdigest()
+
+
 def compatible(profile, arch_name):
     allowed = profile.get("pointer_bits")
     return allowed is None or ARCHES[arch_name]["pointer_bits"] in allowed
@@ -350,8 +360,13 @@ def command_run(args):
     if perf_mode == "auto":
         perf_mode = "callgrind" if runs_natively(args.arch) and args.arch != "host" and shutil.which("valgrind") else "wall"
 
-    jobs = []
+    refs_by_content = {}
     for ref in refs:
+        refs_by_content.setdefault(content_key(ref), []).append(ref)
+    unique_refs = [group[0] for group in refs_by_content.values()]
+
+    jobs = []
+    for ref in unique_refs:
         for profile_name, profile in profiles.items():
             if compatible(profile, args.arch):
                 jobs.append((ref, profile_name, profile))
@@ -377,8 +392,13 @@ def command_run(args):
         for cell in pool.map(execute, jobs):
             failing = [name for name, test in cell.get("tests", {}).items() if test["status"] not in ("pass", "skip")]
             state = "BUILD ERROR" if cell["build"] == "error" else (f"{len(failing)} failing" if failing else "ok")
-            print(f"{args.arch:8} {cell['ref']:24} {cell['profile']:22} {state}", flush=True)
-            cells.append(cell)
+            group = refs_by_content[content_key(next(ref for ref in unique_refs if ref["name"] == cell["ref"]))]
+            for ref in group:
+                shared = dict(cell, ref=ref["name"], sha=ref["sha"])
+                if ref["name"] != cell["ref"]:
+                    shared["same_sources_as"] = cell["ref"]
+                print(f"{args.arch:8} {ref['name']:24} {cell['profile']:22} {state}", flush=True)
+                cells.append(shared)
 
     output = Path(args.output or WORK / "results" / f"{args.arch}-{args.suite}.json")
     output.parent.mkdir(parents=True, exist_ok=True)

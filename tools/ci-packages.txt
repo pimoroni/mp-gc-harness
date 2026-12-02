@@ -1,0 +1,7 @@
+x86_64 gcc-x86-64-linux-gnu libc6-dev-amd64-cross
+i686 gcc-i686-linux-gnu libc6-dev-i386-cross
+armhf gcc-arm-linux-gnueabihf libc6-dev-armhf-cross
+aarch64 gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+riscv64 gcc-riscv64-linux-gnu libc6-dev-riscv64-cross
+mips gcc-mips-linux-gnu libc6-dev-mips-cross
+s390x gcc-s390x-linux-gnu libc6-dev-s390x-cross

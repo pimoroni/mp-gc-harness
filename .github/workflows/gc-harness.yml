@@ -1,0 +1,105 @@
+name: GC harness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      extra_refs:
+        description: "Extra refs to test, space separated: name=pr:N or name=rev:SHA"
+        required: false
+        default: ""
+
+env:
+  GC_HARNESS_WORK: ${{ github.workspace }}/work
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch refs and export py/ trees
+        env:
+          EXTRA_REFS: ${{ inputs.extra_refs }}
+        run: |
+          set -- $EXTRA_REFS
+          arguments=""
+          for ref in "$@"; do arguments="$arguments --ref $ref"; done
+          python3 tools/gcharness.py prepare $arguments
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sources
+          path: |
+            work/manifest.json
+            work/src
+          retention-days: 7
+
+  accuracy:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, i686, armhf, aarch64, riscv64, mips, s390x]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources
+          path: work
+      - name: Install toolchain
+        run: sudo tools/install-deps.sh ${{ matrix.arch }}
+      - name: Run accuracy suite
+        run: python3 tools/gcharness.py run --arch ${{ matrix.arch }} --suite accuracy --output results/${{ matrix.arch }}-accuracy.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: results-accuracy-${{ matrix.arch }}
+          path: results/
+
+  perf:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, i686]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources
+          path: work
+      - name: Install toolchain
+        run: sudo tools/install-deps.sh ${{ matrix.arch }}
+      - name: Run performance suite under callgrind
+        run: python3 tools/gcharness.py run --arch ${{ matrix.arch }} --suite perf --perf-mode callgrind --output results/${{ matrix.arch }}-perf.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: results-perf-${{ matrix.arch }}
+          path: results/
+
+  report:
+    needs: [accuracy, perf]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources
+          path: work
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+          path: results
+          merge-multiple: true
+      - name: Write report
+        run: python3 tools/gcharness.py report results/*.json --output report.md
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: report
+          path: report.md

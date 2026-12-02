@@ -1,0 +1,58 @@
+[minimal]
+perf = true
+ports = ["bare-arm", "minimal", "zephyr (minimal)"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_MINIMUM" }
+
+[nrf]
+ports = ["nrf"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_MINIMUM", MICROPY_ENABLE_FINALISER = 1, MICROPY_ALLOC_GC_STACK_SIZE = 32, MICROPY_GC_ALLOC_THRESHOLD = 1 }
+
+[cc3200]
+ports = ["cc3200"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_CORE_FEATURES", MICROPY_ENABLE_FINALISER = 1, MICROPY_GC_STACK_ENTRY_TYPE = "uint16_t", MICROPY_PY_THREAD = 1 }
+
+[extra]
+perf = true
+ports = ["stm32", "renesas-ra", "qemu", "psoc-edge", "samd", "webassembly (standard)"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_EXTRA_FEATURES", MICROPY_GC_STACK_ENTRY_TYPE = "uint16_t" }
+
+[esp8266]
+ports = ["esp8266"]
+pointer_bits = [32]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_EXTRA_FEATURES", MICROPY_OBJ_REPR = "MICROPY_OBJ_REPR_C", MICROPY_FLOAT_IMPL = "MICROPY_FLOAT_IMPL_FLOAT", MICROPY_GC_STACK_ENTRY_TYPE = "uint16_t" }
+
+[rp2]
+ports = ["rp2 (RP2040, RP2350 without PSRAM)"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_EXTRA_FEATURES", MICROPY_GC_STACK_ENTRY_TYPE = "uint16_t", MICROPY_PY_THREAD = 1 }
+
+[rp2_psram]
+perf = true
+ports = ["rp2 (RP2350 with PSRAM)", "mimxrt (PSRAM)"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_EXTRA_FEATURES", MICROPY_GC_STACK_ENTRY_TYPE = "uint32_t", MICROPY_ALLOC_GC_STACK_SIZE = 1024, MICROPY_GC_SPLIT_HEAP = 1, MICROPY_PY_THREAD = 1 }
+
+[esp32]
+perf = true
+ports = ["esp32"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_EXTRA_FEATURES", MICROPY_GC_SPLIT_HEAP = 1, MICROPY_GC_SPLIT_HEAP_AUTO = 1, MICROPY_PY_THREAD = 1 }
+
+[full]
+ports = ["alif", "mimxrt"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_FULL_FEATURES", MICROPY_ALLOC_GC_STACK_SIZE = 128 }
+
+[unix_coverage]
+ports = ["unix (coverage variant)"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_EVERYTHING", MICROPY_GC_SPLIT_HEAP = 1 }
+
+[webassembly_pyscript]
+perf = true
+ports = ["webassembly (pyscript, browser)"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_EVERYTHING", MICROPY_GC_SPLIT_HEAP = 1, MICROPY_GC_SPLIT_HEAP_AUTO = 1 }
+
+[nanbox]
+ports = ["unix (nanbox variant)"]
+pointer_bits = [32]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_CORE_FEATURES", MICROPY_OBJ_REPR = "MICROPY_OBJ_REPR_D", MICROPY_FLOAT_IMPL = "MICROPY_FLOAT_IMPL_DOUBLE", MICROPY_ENABLE_FINALISER = 1 }
+
+[tiny_gc_stack]
+ports = ["none: forces GC mark-stack overflow handling"]
+defines = { MICROPY_CONFIG_ROM_LEVEL = "MICROPY_CONFIG_ROM_LEVEL_EXTRA_FEATURES", MICROPY_ALLOC_GC_STACK_SIZE = 4 }

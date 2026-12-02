@@ -1,0 +1,45 @@
+upstream = "https://github.com/micropython/micropython.git"
+baseline = "master"
+
+[[ref]]
+name = "pre-campaign"
+rev = "7cdcb3df2^"
+note = "master before #19367 landed"
+
+[[ref]]
+name = "pr19367-merged"
+rev = "e36944cc1"
+note = "#19367 GC scan table, as merged"
+compare = ["pre-campaign"]
+
+[[ref]]
+name = "master"
+rev = "master"
+note = "current upstream master"
+compare = ["pre-campaign"]
+
+[[ref]]
+name = "pr19476"
+pr = 19476
+note = "Word-align the packed allocation-table scans"
+
+[[ref]]
+name = "pr20026"
+pr = 20026
+note = "Size split-heap-auto areas from the GC table layout"
+
+[[ref]]
+name = "pr20035"
+pr = 20035
+note = "Skip known-full space when searching for multi-block allocations"
+
+[[ref]]
+name = "pr19363-fast-scans"
+pr = 19363
+note = "Closed: per-word GC table scans, enabled for testing"
+defines = { MICROPY_GC_FAST_TABLE_SCANS = 1 }
+
+[[ref]]
+name = "open-combined"
+merge = [19476, 20026, 20035]
+note = "All open GC PRs merged onto master"

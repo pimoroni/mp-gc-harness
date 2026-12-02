@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 
@@ -41,6 +42,7 @@ ARCHES = {
 
 QSTR_DEFS = 'QDEF0(MP_QSTRnull, 0, 0, "")\nQDEF0(MP_QSTR_, 5381, 0, "")\nQDEF1(MP_QSTR___del__, 14184, 7, "__del__")\n'
 HARNESS_SOURCES = ["harness.c", "runner.c"]
+GC_WARNINGS = ["-Wall", "-Werror", "-Wextra", "-Wno-unused-parameter", "-Wno-unknown-pragmas", "-Wshadow"]
 
 
 def runs_natively(arch_name):
@@ -243,10 +245,14 @@ def build(arch_name, ref, profile_name, profile):
     ]
     compiler = arch["cc"]
     gc_object = build_dir / "gc.o"
-    status, _, errors = run_command([*compiler, *cflags, "-c", str(source / "py" / "gc.c"), "-o", str(gc_object)], 300)
+    status, _, errors = run_command([*compiler, *cflags, *GC_WARNINGS, "-c", str(source / "py" / "gc.c"), "-o", str(gc_object)], 300)
     if status != 0:
         return None, errors[-4000:]
-    status, symbols, errors = run_command([*arch["nm"], "-u", str(gc_object)], 60)
+    for _ in range(3):
+        status, symbols, errors = run_command([*arch["nm"], "-u", str(gc_object)], 60)
+        if status == 0:
+            break
+        time.sleep(1)
     if status != 0:
         return None, errors[-4000:]
     type_names = sorted(set(re.findall(r"_?(mp_type_\w+)\s*$", symbols, re.MULTILINE)))

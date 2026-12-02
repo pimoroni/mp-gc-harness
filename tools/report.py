@@ -78,6 +78,16 @@ def compare_accuracy(ref_name, other_name, accuracy):
         other_tests = accuracy.get((other_name, arch, profile))
         if other_tests is None:
             continue
+        mine_failed_build = "build" in tests
+        theirs_failed_build = "build" in other_tests
+        if mine_failed_build or theirs_failed_build:
+            if mine_failed_build and not theirs_failed_build:
+                regressions["build"].add((arch, profile))
+            elif theirs_failed_build and not mine_failed_build:
+                fixed["build"].add((arch, profile))
+            else:
+                still_failing["build"].add((arch, profile))
+            continue
         for name in set(tests) | set(other_tests):
             if name in INFORMATIONAL_TESTS:
                 continue

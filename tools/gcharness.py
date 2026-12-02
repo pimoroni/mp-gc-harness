@@ -167,7 +167,6 @@ def command_prepare(args):
             ref["pr"] = entry["pr"]
             base_sha = git_text("merge-base", ref["sha"], master_sha)
             ref["base_sha"] = base_sha
-            ref["compare_baseline"] = True
         elif "merge" in entry:
             sha, error = merge_prs(master_sha, entry["merge"])
             if error:

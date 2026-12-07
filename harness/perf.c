@@ -336,6 +336,151 @@ static bool setup_openmv_large_live(void) {
     return true;
 }
 
+#if HARNESS_HAS_NO_SCAN
+#define BENCH_NO_SCAN GC_ALLOC_FLAG_CONTAINS_NO_GC_POINTERS
+#else
+#define BENCH_NO_SCAN 0
+#endif
+
+static const mp_obj_type_t bw_rect_type;
+static size_t bw_scratch;
+
+static void *bw_rect(void) {
+    #if MICROPY_ENABLE_FINALISER
+    harness_object_t *rect = gc_alloc(20, GC_ALLOC_FLAG_HAS_FINALISER);
+    #else
+    harness_object_t *rect = gc_alloc(20, 0);
+    #endif
+    if (rect != NULL) {
+        rect->type = &bw_rect_type;
+    }
+    return rect;
+}
+
+static void bw_shape(size_t point_bytes) {
+    gc_alloc(60, 0);
+    gc_alloc(16, 0);
+    harness_roots[bw_scratch] = gc_alloc(point_bytes, BENCH_NO_SCAN);
+    harness_roots[bw_scratch + 1] = gc_alloc(point_bytes, BENCH_NO_SCAN);
+    gc_alloc(point_bytes, BENCH_NO_SCAN);
+    gc_free(harness_roots[bw_scratch + 1]);
+    gc_free(harness_roots[bw_scratch]);
+    harness_roots[bw_scratch] = NULL;
+    harness_roots[bw_scratch + 1] = NULL;
+    gc_alloc(12, 0);
+}
+
+static void bw_frame(size_t finalisable) {
+    static const uint8_t object_bytes[] = {12, 16, 20, 28};
+    for (size_t index = 0; index < 60; index++) {
+        if (index < finalisable) {
+            bw_rect();
+        } else {
+            gc_alloc(object_bytes[index % sizeof(object_bytes)], 0);
+        }
+    }
+    for (size_t shape = 0; shape < 6; shape++) {
+        bw_shape(32);
+    }
+}
+
+static bool bw_keep_mixed(size_t total_bytes, size_t max_bytes) {
+    for (size_t kept = 0; kept < total_bytes;) {
+        size_t request = 12 + harness_random_below((uint32_t)(max_bytes - 11));
+        if (harness_root_alloc(request, 0) == NULL) {
+            return false;
+        }
+        kept += request;
+    }
+    return true;
+}
+
+static bool setup_bw(void) {
+    bench_heap_init(2 * 1024 * 1024);
+    harness_seed(7);
+    if (!bw_keep_mixed(100 * 1024, 60)) {
+        return false;
+    }
+    static const size_t image_bytes[] = {40320, 40320, 90000, 40320};
+    for (size_t index = 0; index < 4; index++) {
+        if (harness_root_alloc(image_bytes[index], BENCH_NO_SCAN) == NULL) {
+            return false;
+        }
+    }
+    bw_scratch = harness_root_count;
+    harness_root_count += 3;
+    harness_collect_count = 0;
+    return true;
+}
+
+static void body_bw_frame_churn(void) {
+    for (uint32_t frame = 0; frame < 3000; frame++) {
+        bw_frame(20);
+    }
+}
+
+static void body_bw_finaliser_heavy(void) {
+    for (uint32_t frame = 0; frame < 3000; frame++) {
+        bw_frame(60);
+    }
+}
+
+static bool setup_bw_iss(void) {
+    return setup_bw() && bw_keep_mixed(400 * 1024, 96);
+}
+
+static void body_bw_iss_polygon(void) {
+    const size_t points = 363;
+    size_t list_slot = bw_scratch + 2;
+    for (uint32_t frame = 0; frame < 200; frame++) {
+        size_t allocated = 4;
+        void **items = gc_alloc(allocated * sizeof(void *), 0);
+        harness_roots[list_slot] = items;
+        for (size_t index = 0; index < points && items != NULL; index++) {
+            if (index == allocated) {
+                allocated *= 2;
+                items = gc_realloc(items, allocated * sizeof(void *), true);
+                harness_roots[list_slot] = items;
+                if (items == NULL) {
+                    break;
+                }
+            }
+            items[index] = gc_alloc(12, 0);
+        }
+        harness_roots[bw_scratch] = gc_alloc(points * 8, BENCH_NO_SCAN);
+        harness_roots[bw_scratch + 1] = gc_alloc(points * 8, BENCH_NO_SCAN);
+        gc_alloc(points * 8, BENCH_NO_SCAN);
+        gc_free(harness_roots[bw_scratch]);
+        gc_free(harness_roots[bw_scratch + 1]);
+        harness_roots[bw_scratch] = NULL;
+        harness_roots[bw_scratch + 1] = NULL;
+        for (size_t shape = 0; shape < 90; shape++) {
+            bw_shape(16);
+        }
+        for (size_t index = 0; index < 3; index++) {
+            gc_alloc(28, 0);
+        }
+        harness_roots[list_slot] = NULL;
+    }
+}
+
+static void body_bw_app_chain(void) {
+    for (uint32_t app = 0; app < 5; app++) {
+        size_t first = harness_root_count;
+        bw_keep_mixed(300 * 1024, 96);
+        harness_root_alloc(40320, BENCH_NO_SCAN);
+        for (uint32_t frame = 0; frame < 500; frame++) {
+            bw_frame(20);
+        }
+        for (size_t index = first; index < harness_root_count; index++) {
+            if (index % 20 != 0) {
+                harness_roots[index] = NULL;
+            }
+        }
+        gc_collect();
+    }
+}
+
 static const benchmark_t benchmarks[] = {
     {"small_alloc_churn", setup_heap_512k, body_small_alloc_churn},
     {"mixed_size_churn", setup_heap_1m, body_mixed_size_churn},
@@ -353,6 +498,10 @@ static const benchmark_t benchmarks[] = {
     {"openmv_keypoints", setup_openmv, body_openmv_keypoints},
     {"openmv_jpeg_stream", setup_openmv, body_openmv_jpeg_stream},
     {"openmv_mark_large_live", setup_openmv_large_live, body_collect},
+    {"bw_frame_churn", setup_bw, body_bw_frame_churn},
+    {"bw_finaliser_heavy", setup_bw, body_bw_finaliser_heavy},
+    {"bw_iss_polygon", setup_bw_iss, body_bw_iss_polygon},
+    {"bw_app_chain", setup_bw, body_bw_app_chain},
 };
 
 __attribute__((noinline)) void harness_measured(void (*body)(void)) {

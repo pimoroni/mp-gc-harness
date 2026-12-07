@@ -7,7 +7,7 @@ The harness compiles the real `py/gc.c` from each ref with a small host config a
 ## What it covers
 
 - **Refs** (`refs.toml`): the state before the GC work started, merged and open GC PRs, current master, and the open PRs merged together. PRs are compared against their own merge base and against master. Master is compared against the pre-campaign state.
-- **Profiles** (`profiles.toml`): the GC-relevant settings of each port (ROM level, finaliser, weakref, scan table, split heap, auto heap growth, object representation, mark stack size). Profiles can also give a `heap_layout_kb`: the sizes of the board's heap regions in the order the port adds them, e.g. SRAM then PSRAM or SDRAM.
+- **Profiles** (`profiles.toml`): the GC-relevant settings of each port (ROM level, finaliser, weakref, scan table, split heap, auto heap growth, object representation, GC block size, mark stack size). Profiles can also give a `heap_layout_kb`: the sizes of the board's heap regions in the order the port adds them, e.g. SRAM then PSRAM or SDRAM.
 - **Architectures**: x86_64, i686, armhf (Thumb), aarch64, riscv64, mips (32-bit big-endian), s390x (64-bit big-endian). Non-native ones run under `qemu-user`.
 
 ## Accuracy
@@ -29,7 +29,7 @@ The suite catches deliberately injected bugs (off-by-one in `gc_info`, short rea
 
 ## Performance
 
-Benchmarks cover allocation churn, multi-block search in a fragmented heap, `gc_info` scans, marking pointer-dense and data-heavy heaps, finaliser sweeps, heap growth and realloc. On profiles with a heap layout, benchmarks run on that layout instead of their default heap size. CI counts instructions with callgrind on x86_64 and i686, so results are deterministic. Locally, without valgrind, it falls back to wall-clock medians.
+Benchmarks cover allocation churn, multi-block search in a fragmented heap, `gc_info` scans, marking pointer-dense and data-heavy heaps, finaliser sweeps, heap growth and realloc. Workload benchmarks model per-frame allocation in OpenMV (`openmv_*`) and Badgeware (`bw_*`) apps, with sizes taken from their firmware and examples. On profiles with a heap layout, benchmarks run on that layout instead of their default heap size. CI counts instructions with callgrind on x86_64 and i686, so results are deterministic. Locally, without valgrind, it falls back to wall-clock medians.
 
 Instruction counts are a proxy. They don't capture cache, flash (XIP) or PSRAM effects on real hardware.
 

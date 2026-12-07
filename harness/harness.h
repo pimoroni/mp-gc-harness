@@ -25,6 +25,7 @@ typedef struct _harness_object_t {
 
 extern void *harness_roots[HARNESS_ROOT_COUNT];
 extern size_t harness_root_count;
+extern size_t harness_collect_count;
 
 extern size_t harness_system_heap_avail;
 extern size_t harness_heap_request_count;

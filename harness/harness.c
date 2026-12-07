@@ -8,6 +8,7 @@ mp_state_ctx_t mp_state_ctx;
 
 void *harness_roots[HARNESS_ROOT_COUNT];
 size_t harness_root_count;
+size_t harness_collect_count;
 
 size_t harness_system_heap_avail;
 size_t harness_heap_request_count;
@@ -52,6 +53,7 @@ size_t gc_get_max_new_split(void) {
 #endif
 
 void gc_collect(void) {
+    harness_collect_count++;
     gc_collect_start();
     gc_collect_root(harness_roots, harness_root_count);
     gc_collect_end();

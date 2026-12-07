@@ -174,6 +174,168 @@ static void body_realloc_growth(void) {
     }
 }
 
+static void *frame_blocks(size_t blocks) {
+    return gc_alloc(blocks * harness_block_size(), 0);
+}
+
+static void *keep_blocks(size_t blocks) {
+    return harness_root_alloc(blocks * harness_block_size(), 0);
+}
+
+static bool setup_openmv(void) {
+    bench_heap_init(2 * 1024 * 1024);
+    harness_seed(6);
+    for (size_t kept = 0; kept < 20 * 1024;) {
+        size_t blocks = 1 + harness_random_below(4);
+        if (keep_blocks(blocks) == NULL) {
+            return false;
+        }
+        kept += blocks * 16;
+    }
+    for (uintptr_t id = 0; id < 3; id++) {
+        harness_roots[harness_root_count++] = harness_new_finalisable(id);
+    }
+    harness_collect_count = 0;
+    return true;
+}
+
+static void body_openmv_idle_frame(void) {
+    for (uint32_t frame = 0; frame < 20000; frame++) {
+        frame_blocks(2);
+    }
+}
+
+static bool setup_openmv_full_sweep(void) {
+    if (!setup_openmv()) {
+        return false;
+    }
+    gc_info_t info;
+    gc_info(&info);
+    size_t garbage_blocks = info.free / harness_block_size() - 64;
+    for (size_t index = 0; index < garbage_blocks; index++) {
+        frame_blocks(1);
+    }
+    return harness_collect_count == 0;
+}
+
+static void body_openmv_full_sweep(void) {
+    gc_collect();
+}
+
+static void body_openmv_blobs(void) {
+    static const uint8_t blob_object_blocks[] = {7, 1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 1, 1, 1, 1, 2};
+    static const uint8_t draw_blocks[] = {2, 2, 1, 1, 2};
+    size_t base = harness_root_count;
+    harness_root_count = base + 3;
+    for (uint32_t frame = 0; frame < 20000; frame++) {
+        frame_blocks(2);
+        for (size_t blob = 0; blob < 3; blob++) {
+            harness_roots[base + blob] = frame_blocks(10);
+        }
+        frame_blocks(1);
+        frame_blocks(1);
+        for (size_t blob = 0; blob < 3; blob++) {
+            gc_free(harness_roots[base + blob]);
+            harness_roots[base + blob] = NULL;
+            for (size_t index = 0; index < sizeof(blob_object_blocks); index++) {
+                frame_blocks(blob_object_blocks[index]);
+            }
+            for (size_t index = 0; index < sizeof(draw_blocks); index++) {
+                frame_blocks(draw_blocks[index]);
+            }
+            frame_blocks(1);
+            frame_blocks(1);
+        }
+    }
+}
+
+static bool setup_openmv_extra_fb(void) {
+    if (!setup_openmv()) {
+        return false;
+    }
+    return keep_blocks(9602) != NULL && keep_blocks(2048) != NULL;
+}
+
+static void body_openmv_extra_fb_histogram(void) {
+    static const uint8_t histogram_blocks[] = {2, 2, 1, 26, 1, 64, 1, 64, 2, 2};
+    for (uint32_t frame = 0; frame < 20000; frame++) {
+        for (size_t index = 0; index < sizeof(histogram_blocks); index++) {
+            frame_blocks(histogram_blocks[index]);
+        }
+        #if MICROPY_OBJ_REPR != MICROPY_OBJ_REPR_C && MICROPY_OBJ_REPR != MICROPY_OBJ_REPR_D
+        for (size_t index = 0; index < 613; index++) {
+            frame_blocks(1);
+        }
+        #endif
+    }
+}
+
+static void body_openmv_keypoints(void) {
+    const size_t keypoints = 300;
+    size_t base = harness_root_count;
+    for (uint32_t frame = 0; frame < 3; frame++) {
+        frame_blocks(1);
+        frame_blocks(1);
+        size_t array_blocks = 1;
+        void *array = frame_blocks(array_blocks);
+        harness_roots[base] = array;
+        for (size_t index = 0; index < keypoints; index++) {
+            gc_info_t info;
+            gc_info(&info);
+            sink += (uint32_t)info.free;
+            harness_roots[base + 1 + index] = frame_blocks(3);
+            harness_root_count = base + 2 + index;
+            if (index % 4 == 3) {
+                array_blocks++;
+                array = gc_realloc(array, array_blocks * harness_block_size(), true);
+                harness_roots[base] = array;
+            }
+        }
+        for (size_t freed = 0; freed < keypoints / 2; freed++) {
+            size_t slot = base + 1 + harness_random_below((uint32_t)keypoints);
+            if (harness_roots[slot] != NULL) {
+                gc_free(harness_roots[slot]);
+                harness_roots[slot] = NULL;
+            }
+        }
+        array_blocks = array_blocks / 2 + 1;
+        harness_roots[base] = gc_realloc(array, array_blocks * harness_block_size(), true);
+        if (frame == 0) {
+            base = harness_root_count;
+        } else {
+            memset(&harness_roots[base], 0, (harness_root_count - base) * sizeof(void *));
+            harness_root_count = base;
+        }
+    }
+}
+
+static void body_openmv_jpeg_stream(void) {
+    for (uint32_t frame = 0; frame < 5000; frame++) {
+        frame_blocks(2);
+        frame_blocks(300 + harness_random_below(451));
+        for (size_t index = 0; index < 6; index++) {
+            frame_blocks(1 + harness_random_below(4));
+        }
+    }
+}
+
+static bool setup_openmv_large_live(void) {
+    if (!setup_openmv()) {
+        return false;
+    }
+    size_t sizes[2] = {9602 * harness_block_size(), 1024 * 1024};
+    for (size_t index = 0; index < 2; index++) {
+        uint32_t *buffer = harness_root_alloc(sizes[index], 0);
+        if (buffer == NULL) {
+            return false;
+        }
+        for (size_t word = 0; word < sizes[index] / sizeof(uint32_t); word++) {
+            buffer[word] = harness_random();
+        }
+    }
+    return true;
+}
+
 static const benchmark_t benchmarks[] = {
     {"small_alloc_churn", setup_heap_512k, body_small_alloc_churn},
     {"mixed_size_churn", setup_heap_1m, body_mixed_size_churn},
@@ -184,6 +346,13 @@ static const benchmark_t benchmarks[] = {
     {"sweep_with_finalisers", setup_finalisers, body_sweep_with_finalisers},
     {"auto_grow", setup_auto_grow, body_auto_grow},
     {"realloc_growth", setup_heap_1m, body_realloc_growth},
+    {"openmv_idle_frame", setup_openmv, body_openmv_idle_frame},
+    {"openmv_full_sweep", setup_openmv_full_sweep, body_openmv_full_sweep},
+    {"openmv_blobs", setup_openmv, body_openmv_blobs},
+    {"openmv_extra_fb_histogram", setup_openmv_extra_fb, body_openmv_extra_fb_histogram},
+    {"openmv_keypoints", setup_openmv, body_openmv_keypoints},
+    {"openmv_jpeg_stream", setup_openmv, body_openmv_jpeg_stream},
+    {"openmv_mark_large_live", setup_openmv_large_live, body_collect},
 };
 
 __attribute__((noinline)) void harness_measured(void (*body)(void)) {

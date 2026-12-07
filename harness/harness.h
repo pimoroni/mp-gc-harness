@@ -14,7 +14,7 @@
 #define HARNESS_HAS_NO_SCAN (0)
 #endif
 
-#define HARNESS_ROOT_COUNT (32768)
+#define HARNESS_ROOT_COUNT (2 * 1024 * 1024)
 #define HARNESS_HEAP_STORAGE_BYTES (4 * 1024 * 1024)
 #define HARNESS_MAX_HEAP_REQUESTS (256)
 
@@ -41,6 +41,9 @@ extern uint8_t harness_heap_storage[HARNESS_HEAP_STORAGE_BYTES];
 
 void harness_heap_init(size_t heap_bytes);
 void harness_heap_init_at(void *start, size_t heap_bytes);
+bool harness_heap_init_layout(void);
+size_t harness_heap_layout_count(void);
+void harness_heap_layout_region(size_t index, uint8_t **start, size_t *heap_bytes);
 size_t harness_block_size(void);
 
 void harness_seed(uint32_t seed);

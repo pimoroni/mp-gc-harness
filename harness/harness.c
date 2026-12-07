@@ -144,6 +144,58 @@ void harness_heap_init(size_t heap_bytes) {
     harness_heap_init_at(harness_heap_storage, heap_bytes);
 }
 
+#if defined(HARNESS_HEAP_LAYOUT_KB)
+static const size_t heap_layout_kb[] = {HARNESS_HEAP_LAYOUT_KB};
+#define HEAP_LAYOUT_COUNT (sizeof(heap_layout_kb) / sizeof(heap_layout_kb[0]))
+static uint8_t *heap_layout_regions[HEAP_LAYOUT_COUNT];
+
+size_t harness_heap_layout_count(void) {
+    return HEAP_LAYOUT_COUNT;
+}
+
+void harness_heap_layout_region(size_t index, uint8_t **start, size_t *heap_bytes) {
+    *start = heap_layout_regions[index];
+    *heap_bytes = heap_layout_kb[index] * 1024;
+}
+
+bool harness_heap_init_layout(void) {
+    #if !MICROPY_GC_SPLIT_HEAP
+    if (HEAP_LAYOUT_COUNT > 1) {
+        return false;
+    }
+    #endif
+    for (size_t index = 0; index < HEAP_LAYOUT_COUNT; index++) {
+        if (heap_layout_regions[index] == NULL) {
+            heap_layout_regions[index] = aligned_alloc(64, heap_layout_kb[index] * 1024);
+            if (heap_layout_regions[index] == NULL) {
+                return false;
+            }
+        }
+    }
+    harness_heap_init_at(heap_layout_regions[0], heap_layout_kb[0] * 1024);
+    #if MICROPY_GC_SPLIT_HEAP
+    for (size_t index = 1; index < HEAP_LAYOUT_COUNT; index++) {
+        gc_add(heap_layout_regions[index], heap_layout_regions[index] + heap_layout_kb[index] * 1024);
+    }
+    #endif
+    return true;
+}
+#else
+size_t harness_heap_layout_count(void) {
+    return 0;
+}
+
+void harness_heap_layout_region(size_t index, uint8_t **start, size_t *heap_bytes) {
+    (void)index;
+    *start = NULL;
+    *heap_bytes = 0;
+}
+
+bool harness_heap_init_layout(void) {
+    return false;
+}
+#endif
+
 size_t harness_block_size(void) {
     return MICROPY_BYTES_PER_GC_BLOCK;
 }

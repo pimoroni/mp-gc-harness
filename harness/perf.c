@@ -12,14 +12,20 @@ typedef struct _benchmark_t {
 
 static uint32_t sink;
 
+static void bench_heap_init(size_t heap_bytes) {
+    if (!harness_heap_init_layout()) {
+        harness_heap_init(heap_bytes);
+    }
+}
+
 static bool setup_heap_512k(void) {
-    harness_heap_init(512 * 1024);
+    bench_heap_init(512 * 1024);
     harness_seed(1);
     return true;
 }
 
 static bool setup_heap_1m(void) {
-    harness_heap_init(1024 * 1024);
+    bench_heap_init(1024 * 1024);
     harness_seed(2);
     return true;
 }
@@ -42,7 +48,7 @@ static void body_mixed_size_churn(void) {
 }
 
 static bool setup_fragmented(void) {
-    harness_heap_init(1024 * 1024);
+    bench_heap_init(1024 * 1024);
     harness_seed(3);
     while (harness_root_alloc(1, 0) != NULL) {
     }
@@ -76,7 +82,7 @@ static void body_info_scan(void) {
 }
 
 static bool setup_pointer_dense(void) {
-    harness_heap_init(2 * 1024 * 1024);
+    bench_heap_init(2 * 1024 * 1024);
     harness_seed(4);
     harness_root_count = 1;
     for (;;) {
@@ -104,7 +110,7 @@ static void body_collect(void) {
 }
 
 static bool setup_data_buffers(void) {
-    harness_heap_init(2 * 1024 * 1024);
+    bench_heap_init(2 * 1024 * 1024);
     harness_seed(5);
     #if HARNESS_HAS_NO_SCAN
     unsigned int flags = GC_ALLOC_FLAG_CONTAINS_NO_GC_POINTERS;
@@ -126,7 +132,7 @@ static bool setup_data_buffers(void) {
 
 static bool setup_finalisers(void) {
     #if MICROPY_ENABLE_FINALISER
-    harness_heap_init(512 * 1024);
+    bench_heap_init(512 * 1024);
     return true;
     #else
     return false;

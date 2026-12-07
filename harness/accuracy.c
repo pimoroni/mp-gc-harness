@@ -601,6 +601,98 @@ static test_status_t split_heap_areas(void) {
     #endif
 }
 
+static size_t layout_region_of(const uint8_t *block, size_t n_bytes) {
+    for (size_t index = 0; index < harness_heap_layout_count(); index++) {
+        uint8_t *start;
+        size_t heap_bytes;
+        harness_heap_layout_region(index, &start, &heap_bytes);
+        if (block >= start && block + n_bytes <= start + heap_bytes) {
+            return index;
+        }
+    }
+    return SIZE_MAX;
+}
+
+static size_t layout_request_bytes(void) {
+    size_t block = harness_block_size();
+    uint32_t pick = harness_random_below(100);
+    if (pick < 70) {
+        return 1 + harness_random_below((uint32_t)(2 * block));
+    }
+    if (pick < 95) {
+        return block * (2 + harness_random_below(14));
+    }
+    if (pick < 99) {
+        return block * (16 + harness_random_below(1024));
+    }
+    return block * (1024 + harness_random_below(9 * 1024));
+}
+
+static test_status_t layout_workload(void) {
+    if (!harness_heap_init_layout()) {
+        return TEST_SKIP;
+    }
+    harness_seed(4242);
+    gc_info_t info;
+    gc_info(&info);
+    size_t fill_target = info.total / 100 * 85;
+    for (uint32_t id = 1; harness_root_count < HARNESS_ROOT_COUNT; id++) {
+        size_t request = layout_request_bytes();
+        uint8_t *block = root_alloc_filled(request, 0, id);
+        if (block != NULL) {
+            EXPECT(layout_region_of(block, request) != SIZE_MAX, "block %p+%zu not inside any layout region", (void *)block, request);
+        }
+        if (id % 1024 == 0) {
+            gc_info(&info);
+            if (info.used >= fill_target) {
+                break;
+            }
+        }
+    }
+    size_t slots = harness_root_count;
+    for (uint32_t step = 1; step <= 20000; step++) {
+        size_t slot = harness_random_below((uint32_t)slots);
+        if (harness_roots[slot] != NULL) {
+            if (harness_random_below(4) == 0) {
+                gc_free(harness_roots[slot]);
+            }
+            harness_roots[slot] = NULL;
+            root_sizes[slot] = 0;
+        } else {
+            size_t request = layout_request_bytes();
+            uint8_t *block = gc_alloc(request, 0);
+            if (block != NULL) {
+                EXPECT(layout_region_of(block, request) != SIZE_MAX, "block %p+%zu not inside any layout region", (void *)block, request);
+                harness_fill(block, request, step);
+                harness_roots[slot] = block;
+                root_sizes[slot] = request;
+                root_ids[slot] = step;
+            }
+        }
+        if (step % 5000 == 0) {
+            size_t bad_index = 0;
+            gc_collect();
+            EXPECT(rooted_patterns_intact(&bad_index), "block %zu corrupted after collect at step %u", bad_index, step);
+            EXPECT(gc_used_bytes() == rooted_bytes(), "used %zu bytes after collect, rooted blocks total %zu", gc_used_bytes(), rooted_bytes());
+        }
+    }
+    size_t region_bytes[8] = {0};
+    for (size_t index = 0; index < slots; index++) {
+        if (harness_roots[index] != NULL) {
+            size_t region = layout_region_of(harness_roots[index], gc_nbytes(harness_roots[index]));
+            if (region < 8) {
+                region_bytes[region] += gc_nbytes(harness_roots[index]);
+            }
+        }
+    }
+    for (size_t index = 0; index < harness_heap_layout_count() && index < 8; index++) {
+        char name[32];
+        snprintf(name, sizeof(name), "region%zu_live_kb", index);
+        METRIC(name, "%zu", region_bytes[index] / 1024);
+    }
+    return check_info_consistency();
+}
+
 #if MICROPY_GC_SPLIT_HEAP_AUTO
 static size_t grow_request_bytes;
 static unsigned int grow_request_flags;
@@ -758,6 +850,7 @@ static const test_case_t test_cases[] = {
     {"lock_blocks_allocation", lock_blocks_allocation},
     {"random_operations", random_operations},
     {"split_heap_areas", split_heap_areas},
+    {"layout_workload", layout_workload},
     {"auto_grow_spectrum", auto_grow_spectrum},
     {"auto_grow_metrics", auto_grow_metrics},
     {"placement_digest", placement_digest},

@@ -210,11 +210,13 @@ def command_prepare(args):
         print(f"{ref['name']:24} {ref['sha'][:12]:12} compare={','.join(ref['compare']) or '-'}")
 
 
-def profile_header(profile_defines, ref_defines):
+def profile_header(profile_defines, ref_defines, heap_layout_kb=None):
     lines = []
     for name, value in {**profile_defines, **ref_defines}.items():
         lines.append(f"#undef {name}")
         lines.append(f"#define {name} ({value})" if isinstance(value, int) else f"#define {name} {value}")
+    if heap_layout_kb:
+        lines.append(f"#define HARNESS_HEAP_LAYOUT_KB {', '.join(str(size) for size in heap_layout_kb)}")
     return "\n".join(lines) + "\n"
 
 
@@ -234,7 +236,7 @@ def build(arch_name, ref, profile_name, profile):
     (generated / "genhdr" / "qstrdefs.generated.h").write_text(QSTR_DEFS)
     for header in ("moduledefs.h", "root_pointers.h", "mpversion.h"):
         (generated / "genhdr" / header).write_text("")
-    (generated / "harness_profile.h").write_text(profile_header(profile.get("defines", {}), ref["defines"]))
+    (generated / "harness_profile.h").write_text(profile_header(profile.get("defines", {}), ref["defines"], profile.get("heap_layout_kb")))
     source = WORK / ref["src"]
     mpconfig = (source / "py" / "mpconfig.h").read_text()
     port_defines_int_types = 0 if "MP_INT_TYPE_INTPTR" in mpconfig else 1

@@ -50,3 +50,5 @@ python3 tools/gcharness.py report .work/results/*.json --output report.md
 ```
 
 Test an unpushed branch with `prepare --ref mybranch=local:/path/to/micropython`, or any PR with `--ref name=pr:12345`. The GitHub workflow accepts the same refs as a manual run input.
+
+In CI, only accuracy regressions in open PRs against their own merge base fail the run. Other comparisons, such as master against the pre-campaign state, and refs with `gate = false` in `refs.toml`, are reported without failing. The run page shows a summary table; the full report is in the `report` artifact.

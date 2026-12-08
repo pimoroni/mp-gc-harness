@@ -145,7 +145,7 @@ def compare_perf(ref_name, other_name, perf, threshold):
         summary[(bench, arch, unit)].append(ratio)
     lines = []
     if not rows:
-        return lines
+        return lines, summary
     lines += ["| benchmark | arch | unit | geomean change | best | worst |", "|---|---|---|---|---|---|"]
     for (bench, arch, unit), ratios in sorted(summary.items()):
         mean = (geometric_mean(ratios) - 1) * 100
@@ -159,7 +159,7 @@ def compare_perf(ref_name, other_name, perf, threshold):
         for bench, arch, profile, before, after, ratio, unit in sorted(notable, key=lambda row: row[5]):
             lines.append(f"| {bench} | {arch} | {profile} | {before:,} {unit} | {after:,} {unit} | {(ratio - 1) * 100:+.2f}% |")
         lines += ["", "</details>"]
-    return lines
+    return lines, summary
 
 
 def failure_details(manifest, accuracy):
@@ -189,6 +189,33 @@ def failure_details(manifest, accuracy):
     return lines
 
 
+def perf_highlights(summary, count=3):
+    by_bench = defaultdict(list)
+    for (bench, _, _), ratios in summary.items():
+        by_bench[bench] += ratios
+    means = sorted(((geometric_mean(ratios) - 1) * 100, bench) for bench, ratios in by_bench.items())
+    better = [f"{bench} {change:+.1f}%" for change, bench in means[:count] if change <= -1]
+    worse = [f"{bench} {change:+.1f}%" for change, bench in reversed(means[-count:]) if change >= 1]
+    return ", ".join(better) or "-", ", ".join(worse) or "-"
+
+
+def step_summary(rows, gating_count, tracking_count):
+    if gating_count:
+        verdict = f"**Failed:** {gating_count} accuracy regressions in open PRs against their merge base."
+    else:
+        verdict = "**Passed:** no accuracy regressions in open PRs against their merge base."
+    lines = ["# GC harness", "", verdict, ""]
+    if tracking_count:
+        lines += [f"Tracking comparisons (not gating) show {tracking_count} regressions.", ""]
+    lines += ["| ref | vs | gating | regressions | fixed | failing on both | faster | slower |", "|---|---|---|---|---|---|---|---|"]
+    for ref_name, other, gating, regressions, fixed, still_failing, better, worse in rows:
+        def describe(groups):
+            return ", ".join(f"{name} ({len(locations)})" for name, locations in sorted(groups.items())) or "-"
+        lines.append(f"| {ref_name} | {other} | {'yes' if gating else 'no'} | {describe(regressions)} | {describe(fixed)} | {describe(still_failing)} | {better} | {worse} |")
+    lines += ["", "Counts are architecture/profile cells. Performance is the geometric mean change per benchmark across all cells. The full report is in the `report` artifact.", ""]
+    return "\n".join(lines)
+
+
 def command_report(args, manifest):
     accuracy, perf, _ = load_cells(args.results)
     arches = sorted({arch for (_, arch, _) in list(accuracy) + list(perf)})
@@ -201,14 +228,19 @@ def command_report(args, manifest):
     lines.append("")
     lines += accuracy_overview(manifest, accuracy, arches)
 
-    regression_count = 0
+    gating_count = 0
+    tracking_count = 0
+    summary_rows = []
     lines += ["## Comparisons", ""]
     for ref in manifest["refs"]:
+        gating = ref.get("gate", "pr" in ref)
         for other in ref["compare"]:
             regressions, fixed, still_failing = compare_accuracy(ref["name"], other, accuracy)
             metrics = compare_metrics(ref["name"], other, accuracy)
-            perf_lines = compare_perf(ref["name"], other, perf, args.perf_threshold)
-            lines += [f"### {ref['name']} vs {other}", ""]
+            perf_lines, perf_summary = compare_perf(ref["name"], other, perf, args.perf_threshold)
+            better, worse = perf_highlights(perf_summary)
+            summary_rows.append((ref["name"], other, gating, regressions, fixed, still_failing, better, worse))
+            lines += [f"### {ref['name']} vs {other}" + ("" if gating else " (tracking, not gating)"), ""]
             if not (regressions or fixed or still_failing):
                 lines += ["Accuracy: no differences, no failures on either side.", ""]
             for title, groups in (("Regressions", regressions), ("Fixed", fixed), ("Failing on both", still_failing)):
@@ -218,7 +250,11 @@ def command_report(args, manifest):
                 for name, locations in sorted(groups.items()):
                     lines.append(f"- `{name}`: {group_locations(locations)}")
                 lines.append("")
-            regression_count += sum(len(locations) for locations in regressions.values())
+            count = sum(len(locations) for locations in regressions.values())
+            if gating:
+                gating_count += count
+            else:
+                tracking_count += count
             if metrics:
                 lines += ["**Metrics that differ** (informational)", ""]
                 for metric, changes in sorted(metrics.items()):
@@ -234,9 +270,10 @@ def command_report(args, manifest):
         Path(args.output).write_text(text)
     else:
         sys.stdout.write(text)
+    summary_text = step_summary(summary_rows, gating_count, tracking_count)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a") as file:
-            file.write(text[:1000000])
-    print(f"{regression_count} regressions", file=sys.stderr)
-    sys.exit(1 if regression_count else 0)
+            file.write(summary_text)
+    print(summary_text, file=sys.stderr)
+    sys.exit(1 if gating_count else 0)

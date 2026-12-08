@@ -21,7 +21,8 @@ compare = ["pre-campaign"]
 [[ref]]
 name = "pr19476"
 pr = 19476
-note = "Word-align the packed allocation-table scans"
+note = "Superseded by #20065: word-align the packed allocation-table scans"
+gate = false
 
 [[ref]]
 name = "pr20026"
@@ -34,12 +35,13 @@ pr = 20035
 note = "Skip known-full space when searching for multi-block allocations"
 
 [[ref]]
+name = "pr20065"
+pr = 20065
+note = "Word-at-a-time sweep and free-block search"
+
+[[ref]]
 name = "pr19363-fast-scans"
 pr = 19363
 note = "Closed: per-word GC table scans, enabled for testing"
 defines = { MICROPY_GC_FAST_TABLE_SCANS = 1 }
-
-[[ref]]
-name = "open-combined"
-merge = [19476, 20026, 20035]
-note = "All open GC PRs merged onto master"
+gate = false

@@ -161,6 +161,7 @@ def command_prepare(args):
             "note": entry.get("note", ""),
             "defines": entry.get("defines", {}),
             "compare": list(entry.get("compare", [])),
+            "gate": entry.get("gate", "pr" in entry),
         }
         if "rev" in entry:
             target = "refs/heads/master" if entry["rev"] == "master" else entry["rev"]

@@ -174,12 +174,14 @@ static void body_realloc_growth(void) {
     }
 }
 
+#define OPENMV_UNIT_BYTES (16)
+
 static void *frame_blocks(size_t blocks) {
-    return gc_alloc(blocks * harness_block_size(), 0);
+    return gc_alloc(blocks * OPENMV_UNIT_BYTES, 0);
 }
 
 static void *keep_blocks(size_t blocks) {
-    return harness_root_alloc(blocks * harness_block_size(), 0);
+    return harness_root_alloc(blocks * OPENMV_UNIT_BYTES, 0);
 }
 
 static bool setup_openmv(void) {
@@ -287,7 +289,7 @@ static void body_openmv_keypoints(void) {
             harness_root_count = base + 2 + index;
             if (index % 4 == 3) {
                 array_blocks++;
-                array = gc_realloc(array, array_blocks * harness_block_size(), true);
+                array = gc_realloc(array, array_blocks * OPENMV_UNIT_BYTES, true);
                 harness_roots[base] = array;
             }
         }
@@ -299,7 +301,7 @@ static void body_openmv_keypoints(void) {
             }
         }
         array_blocks = array_blocks / 2 + 1;
-        harness_roots[base] = gc_realloc(array, array_blocks * harness_block_size(), true);
+        harness_roots[base] = gc_realloc(array, array_blocks * OPENMV_UNIT_BYTES, true);
         if (frame == 0) {
             base = harness_root_count;
         } else {
@@ -323,7 +325,7 @@ static bool setup_openmv_large_live(void) {
     if (!setup_openmv()) {
         return false;
     }
-    size_t sizes[2] = {9602 * harness_block_size(), 1024 * 1024};
+    size_t sizes[2] = {9602 * OPENMV_UNIT_BYTES, 1024 * 1024};
     for (size_t index = 0; index < 2; index++) {
         uint32_t *buffer = harness_root_alloc(sizes[index], 0);
         if (buffer == NULL) {
@@ -535,7 +537,7 @@ int main(int argc, char **argv) {
         uint64_t elapsed = monotonic_ns() - start;
         gc_info_t info;
         gc_info(&info);
-        printf("BENCH %s %llu %zu %u\n", benchmarks[index].name, (unsigned long long)elapsed, info.used, sink);
+        printf("BENCH %s %llu %zu %u %zu\n", benchmarks[index].name, (unsigned long long)elapsed, info.used, sink, harness_collect_count);
         return 0;
     }
     fprintf(stderr, "unknown benchmark %s\n", argv[1]);

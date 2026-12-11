@@ -780,12 +780,41 @@ static test_status_t auto_grow_metrics(void) {
     }
     return TEST_PASS;
 }
+
+static size_t heap_area_count(void) {
+    size_t count = 0;
+    for (mp_state_mem_area_t *area = &MP_STATE_MEM(area); area != NULL; area = area->next) {
+        count++;
+    }
+    return count;
+}
+
+static test_status_t auto_grow_keeps_first_block(void) {
+    fill_initial_heap();
+    harness_system_heap_avail = 16 * 1024 * 1024;
+    uint8_t *block = harness_root_alloc(16, 0);
+    EXPECT(block != NULL, "16 byte alloc failed to grow the heap");
+    EXPECT(heap_area_count() == 2, "expected 2 areas after growth, found %zu", heap_area_count());
+    EXPECT(block == MP_STATE_MEM(area).next->gc_pool_start, "block %p is not the first block of the new area", (void *)block);
+    harness_fill(block, 16, 5);
+    gc_collect();
+    EXPECT(harness_check(block, 16, 5), "live first block of grown area overwritten");
+    EXPECT(heap_area_count() == 2, "area whose only live block is its first was freed");
+    harness_roots[harness_root_count - 1] = NULL;
+    gc_collect();
+    EXPECT(heap_area_count() == 1, "empty grown area not freed, found %zu areas", heap_area_count());
+    return TEST_PASS;
+}
 #else
 static test_status_t auto_grow_spectrum(void) {
     return TEST_SKIP;
 }
 
 static test_status_t auto_grow_metrics(void) {
+    return TEST_SKIP;
+}
+
+static test_status_t auto_grow_keeps_first_block(void) {
     return TEST_SKIP;
 }
 #endif
@@ -853,6 +882,7 @@ static const test_case_t test_cases[] = {
     {"layout_workload", layout_workload},
     {"auto_grow_spectrum", auto_grow_spectrum},
     {"auto_grow_metrics", auto_grow_metrics},
+    {"auto_grow_keeps_first_block", auto_grow_keeps_first_block},
     {"placement_digest", placement_digest},
 };
 

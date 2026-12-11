@@ -7,6 +7,7 @@ typedef enum {
     TEST_PASS = 0,
     TEST_FAIL = 1,
     TEST_SKIP = 77,
+    TEST_SANITIZER = 86,
 } test_status_t;
 
 typedef test_status_t (*test_function_t)(void);
@@ -37,6 +38,7 @@ extern const char *current_test_name;
         } \
 } while (0)
 
+void harness_release_heaps(void);
 int run_isolated(test_function_t function);
 int run_test_cases(const test_case_t *cases, size_t case_count, int argc, char **argv, unsigned timeout_seconds);
 

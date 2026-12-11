@@ -557,7 +557,7 @@ static test_status_t split_heap_areas(void) {
     harness_heap_init(16 * 1024);
     static const size_t area_sizes[] = {10007, 33333, 70001, 4099};
     const size_t area_count = sizeof(area_sizes) / sizeof(area_sizes[0]);
-    uint8_t *regions[4];
+    static uint8_t *regions[4];
     uint8_t *starts[4];
     for (size_t index = 0; index < area_count; index++) {
         size_t offset = index * sizeof(uintptr_t);

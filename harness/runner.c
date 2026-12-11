@@ -6,6 +6,19 @@
 
 #include "runner.h"
 
+#if defined(__SANITIZE_ADDRESS__)
+#define HARNESS_SANITIZE (1)
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define HARNESS_SANITIZE (1)
+#endif
+#endif
+
+#if defined(HARNESS_SANITIZE) && defined(__linux__)
+#include <sanitizer/lsan_interface.h>
+#define HARNESS_LEAK_CHECK (1)
+#endif
+
 const char *current_test_name = "";
 
 static unsigned child_timeout_seconds = 120;
@@ -20,6 +33,12 @@ int run_isolated(test_function_t function) {
         alarm(child_timeout_seconds);
         test_status_t status = function();
         fflush(stdout);
+        #if defined(HARNESS_LEAK_CHECK)
+        harness_release_heaps();
+        if (__lsan_do_recoverable_leak_check() && status == TEST_PASS) {
+            status = TEST_SANITIZER;
+        }
+        #endif
         _exit(status);
     }
     int wait_status = 0;
@@ -38,6 +57,8 @@ static void print_result(const char *name, int status) {
         printf("RESULT %s pass\n", name);
     } else if (status == TEST_SKIP) {
         printf("RESULT %s skip\n", name);
+    } else if (status == TEST_SANITIZER) {
+        printf("RESULT %s sanitizer\n", name);
     } else if (status == 1000 + SIGALRM) {
         printf("RESULT %s timeout\n", name);
     } else if (status >= 1000) {

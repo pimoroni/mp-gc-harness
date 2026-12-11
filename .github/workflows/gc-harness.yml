@@ -59,6 +59,22 @@ jobs:
           name: results-accuracy-${{ matrix.arch }}
           path: results/
 
+  sanitize:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources
+          path: work
+      - name: Run accuracy suite under ASan, UBSan and LeakSanitizer
+        run: python3 tools/gcharness.py run --arch host --suite accuracy --sanitize --output results/host-sanitize-accuracy.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: results-sanitize
+          path: results/
+
   perf:
     needs: prepare
     runs-on: ubuntu-24.04
@@ -82,7 +98,7 @@ jobs:
           path: results/
 
   report:
-    needs: [accuracy, perf]
+    needs: [accuracy, sanitize, perf]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:

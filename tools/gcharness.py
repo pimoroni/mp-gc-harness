@@ -42,6 +42,8 @@ ARCHES = {
 
 QSTR_DEFS = 'QDEF0(MP_QSTRnull, 0, 0, "")\nQDEF0(MP_QSTR_, 5381, 0, "")\nQDEF1(MP_QSTR___del__, 14184, 7, "__del__")\n'
 HARNESS_SOURCES = ["harness.c", "runner.c"]
+SANITIZE_FLAGS = ["-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer"]
+SANITIZE_EXIT_CODE = 86
 GC_WARNINGS = ["-Wall", "-Werror", "-Wextra", "-Wno-unused-parameter", "-Wno-unknown-pragmas", "-Wshadow"]
 
 
@@ -229,9 +231,9 @@ def run_command(command, timeout, cwd=None):
         return None, "", "timeout"
 
 
-def build(arch_name, ref, profile_name, profile):
+def build(arch_name, ref, profile_name, profile, sanitize=False):
     arch = ARCHES[arch_name]
-    build_dir = WORK / "build" / arch_name / ref["key"] / profile_name
+    build_dir = WORK / "build" / (f"{arch_name}-sanitize" if sanitize else arch_name) / ref["key"] / profile_name
     generated = build_dir / "gen"
     (generated / "genhdr").mkdir(parents=True, exist_ok=True)
     (generated / "genhdr" / "qstrdefs.generated.h").write_text(QSTR_DEFS)
@@ -242,7 +244,7 @@ def build(arch_name, ref, profile_name, profile):
     mpconfig = (source / "py" / "mpconfig.h").read_text()
     port_defines_int_types = 0 if "MP_INT_TYPE_INTPTR" in mpconfig else 1
     cflags = [
-        "-std=gnu99", "-Os", "-g",
+        "-std=gnu99", *(SANITIZE_FLAGS if sanitize else ["-Os"]), "-g",
         "-I", str(generated), "-I", str(HARNESS / "config"), "-I", str(HARNESS), "-I", str(source),
         f"-DHARNESS_PORT_DEFINES_INT_TYPES={port_defines_int_types}",
     ]
@@ -294,6 +296,10 @@ def parse_accuracy(output):
 def run_accuracy(arch_name, binary):
     status, output, errors = run_command([*runner_prefix(arch_name), str(binary)], 1800)
     tests = parse_accuracy(output)
+    report_start = max(errors.find("ERROR: "), errors.find("runtime error: "), 0)
+    for test in tests.values():
+        if test["status"] == "sanitizer" and errors:
+            test["details"].append(errors[report_start:report_start + 4000])
     if status != 0 or not tests:
         tests.setdefault("harness", {"status": "crash" if status else "missing", "details": [errors[-2000:]], "metrics": {}})
     return tests
@@ -366,6 +372,12 @@ def command_run(args):
         wanted = set(args.refs.split(","))
         refs = [ref for ref in refs if ref["name"] in wanted]
     suites = {"accuracy", "perf"} if args.suite == "all" else {args.suite}
+    if args.sanitize:
+        if args.arch != "host" or args.suite != "accuracy":
+            sys.exit("--sanitize needs --arch host --suite accuracy")
+        options = f"exitcode={SANITIZE_EXIT_CODE}:halt_on_error=1:abort_on_error=0"
+        os.environ["ASAN_OPTIONS"] = options
+        os.environ["UBSAN_OPTIONS"] = f"{options}:print_stacktrace=1"
     perf_mode = args.perf_mode
     if perf_mode == "auto":
         perf_mode = "callgrind" if runs_natively(args.arch) and args.arch != "host" and shutil.which("valgrind") else "wall"
@@ -383,8 +395,8 @@ def command_run(args):
 
     def execute(job):
         ref, profile_name, profile = job
-        cell = {"ref": ref["name"], "sha": ref["sha"], "profile": profile_name, "arch": args.arch}
-        binaries, error = build(args.arch, ref, profile_name, profile)
+        cell = {"ref": ref["name"], "sha": ref["sha"], "profile": profile_name, "arch": f"{args.arch}-sanitize" if args.sanitize else args.arch}
+        binaries, error = build(args.arch, ref, profile_name, profile, args.sanitize)
         if binaries is None:
             cell["build"] = "error"
             cell["build_log"] = error
@@ -410,7 +422,8 @@ def command_run(args):
                 print(f"{args.arch:8} {ref['name']:24} {cell['profile']:22} {state}", flush=True)
                 cells.append(shared)
 
-    output = Path(args.output or WORK / "results" / f"{args.arch}-{args.suite}.json")
+    suffix = "-sanitize" if args.sanitize else ""
+    output = Path(args.output or WORK / "results" / f"{args.arch}-{args.suite}{suffix}.json")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"arch": args.arch, "suite": args.suite, "cells": cells}, indent=1))
     print(f"wrote {output}")
@@ -433,6 +446,7 @@ def main():
     run.add_argument("--jobs", type=int, default=os.cpu_count())
     run.add_argument("--perf-mode", default="auto", choices=["auto", "callgrind", "wall"])
     run.add_argument("--samples", type=int, default=5)
+    run.add_argument("--sanitize", action="store_true", help="build with ASan and UBSan, and check for leaks on Linux")
     run.add_argument("--output")
     run.set_defaults(handler=command_run)
 

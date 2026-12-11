@@ -41,6 +41,7 @@ extern const mp_obj_type_t harness_finalisable_type;
 extern uint8_t harness_heap_storage[HARNESS_HEAP_STORAGE_BYTES];
 
 void harness_heap_init(size_t heap_bytes);
+void harness_release_heaps(void);
 void harness_heap_init_at(void *start, size_t heap_bytes);
 bool harness_heap_init_layout(void);
 size_t harness_heap_layout_count(void);

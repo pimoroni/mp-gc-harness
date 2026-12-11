@@ -26,6 +26,21 @@ uint8_t harness_heap_storage[HARNESS_HEAP_STORAGE_BYTES] __attribute__((aligned(
 
 static uint32_t random_state = 1;
 
+static uintptr_t hidden_heap_areas[HARNESS_MAX_HEAP_REQUESTS];
+
+static uintptr_t hide_pointer(void *pointer) {
+    return ~(uintptr_t)pointer;
+}
+
+static void forget_heap_area(void *area) {
+    for (size_t index = 0; index < HARNESS_MAX_HEAP_REQUESTS; index++) {
+        if (hidden_heap_areas[index] == hide_pointer(area)) {
+            hidden_heap_areas[index] = 0;
+            return;
+        }
+    }
+}
+
 void *harness_alloc_heap(size_t size) {
     if (harness_heap_request_count < HARNESS_MAX_HEAP_REQUESTS) {
         harness_heap_request_sizes[harness_heap_request_count] = size;
@@ -38,12 +53,37 @@ void *harness_alloc_heap(size_t size) {
     void *area = malloc(size);
     if (area != NULL) {
         harness_system_heap_avail -= size;
+        for (size_t index = 0; index < HARNESS_MAX_HEAP_REQUESTS; index++) {
+            if (hidden_heap_areas[index] == 0) {
+                hidden_heap_areas[index] = hide_pointer(area);
+                break;
+            }
+        }
     }
     return area;
 }
 
 void harness_free_heap(void *area) {
+    forget_heap_area(area);
     free(area);
+}
+
+void harness_release_heaps(void) {
+    #if MICROPY_GC_SPLIT_HEAP
+    mp_state_mem_area_t *area = MP_STATE_MEM(area).next;
+    MP_STATE_MEM(area).next = NULL;
+    while (area != NULL) {
+        mp_state_mem_area_t *next = area->next;
+        for (size_t index = 0; index < HARNESS_MAX_HEAP_REQUESTS; index++) {
+            if (hidden_heap_areas[index] == hide_pointer(area)) {
+                harness_free_heap(area);
+                break;
+            }
+        }
+        area = next;
+    }
+    #endif
+    memset(&mp_state_ctx.mem, 0, sizeof(mp_state_ctx.mem));
 }
 
 #if MICROPY_GC_SPLIT_HEAP_AUTO
